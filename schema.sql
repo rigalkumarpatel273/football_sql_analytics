@@ -17,17 +17,17 @@ CREATE TABLE players (
 );
 
 CREATE TABLE matches (
-    match_id SERIAL PRIMARY KEY NOT NULL,
+    match_id SERIAL PRIMARY KEY,
     home_team_id INT REFERENCES teams(team_id) ON DELETE CASCADE,
     away_team_id INT REFERENCES teams(team_id) ON DELETE CASCADE,
-    match_date DATETIME,
+    match_date DATE,
     home_score INT,
     away_score INT,
     season VARCHAR(50)
 );
 
 CREATE TABLE match_events (
-    event_id SERIAL PRIMARY KEY NOT NULL,
+    event_id SERIAL PRIMARY KEY,
     match_id INT REFERENCES matches(match_id) ON DELETE CASCADE,
     player_id INT REFERENCES players(player_id) ON DELETE CASCADE,
     minute INT,
@@ -35,10 +35,10 @@ CREATE TABLE match_events (
 );
 
 CREATE TABLE transfers (
-    transfer_id SERIAL PRIMARY KEY NOT NULL,
+    transfer_id SERIAL PRIMARY KEY,
     player_id INT REFERENCES players(player_id) ON DELETE CASCADE,
     from_team_id INT REFERENCES teams(team_id) ON DELETE CASCADE,
     to_team_id INT REFERENCES teams(team_id) ON DELETE CASCADE,
-    transfer_fee_euros INT,
-    transfer_date DATETIME
+    transfer_fee_euros NUMERIC(15,2),
+    transfer_date DATE
 );
