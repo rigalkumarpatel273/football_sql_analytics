@@ -1,6 +1,6 @@
 -- Challenge 1: The Transfer Accounting Report
 -- Objective: Find the total money spent on player transfers by each acquiring team.
-SELECT tms.team_name, SUM(tfs.transfer_fee_euros) 
+SELECT tms.team_name, SUM(tfs.transfer_fee_euros) AS total_spent_euros
 FROM teams tms
 INNER JOIN transfers tfs ON tms.team_id = tfs.to_team_id
 GROUP BY tms.team_name;
@@ -8,9 +8,69 @@ GROUP BY tms.team_name;
 
 -- Challenge 2: The Goal-Scoring Leaderboard
 -- Objective: Rank our top-scoring players based on match tracking events.
-SELECT COUNT(me.player_id), p.player_name
+SELECT COUNT(me.player_id) AS No_of_Goals, p.player_name As player_name
 FROM match_events me
 INNER JOIN players p ON me.player_id = p.player_id
 WHERE event_type = 'Goal'
 GROUP BY p.player_name
 ORDER BY COUNT(me.player_id) DESC;
+
+
+-- Challenge 3: The Transfer Net Spend Balance Sheet
+-- Objective: Calculate total earnings, total spending, and net balance for each team.
+SELECT 
+    t.team_name,
+    COALESCE(SUM(t_out.transfer_fee_euros), 0) AS total_earned_euros,
+    COALESCE(SUM(t_in.transfer_fee_euros), 0) AS total_spent_euros,
+    COALESCE(SUM(t_out.transfer_fee_euros), 0) - COALESCE(SUM(t_in.transfer_fee_euros), 0) AS net_balance_euros
+FROM teams t
+LEFT JOIN transfers t_out ON t.team_id = t_out.from_team_id
+LEFT JOIN transfers t_in ON t.team_id = t_in.to_team_id
+GROUP BY t.team_name
+ORDER BY net_balance_euros DESC;
+
+-- Challenge 4: Disciplinary & Fair Play Analysis
+-- Objective: The league wants to audit team discipline to hand out a "Fair Play" award, but they 
+-- also want to see if aggressive teams win more matches. We need to aggregate disciplinary actions
+-- per team.
+WITH cards_calculated AS(
+    SELECT t.team_name,
+        COUNT(CASE WHEN me.event_type = 'Red Card' THEN 1 END) AS red_cards,
+        COUNT(CASE WHEN me.event_type = 'Yellow Card' THEN 1 END) AS yellow_cards
+    FROM teams t
+    INNER JOIN players p ON t.team_id = p.team_id
+    INNER JOIN match_events me ON p.player_id = me.player_id
+    GROUP BY t.team_name
+)
+SELECT cc.team_name, cc.red_cards, cc.yellow_cards, (cc.yellow_cards + (3 * cc.red_cards)) AS discipline_score
+FROM cards_calculated cc
+ORDER BY discipline_score DESC
+LIMIT 3;
+
+-- Challenge 5: The Form Guide & Momentum Tracker
+-- Objective: The coaching staff wants to analyze team momentum. They need to see a running total of
+-- points accumulated by a specific team across the season to visualize their form graph.
+WITH team_matches AS(
+    SELECT match_date, home_team_id AS team_id,
+            CASE 
+                WHEN home_score > away_score THEN 3 
+                WHEN home_score = away_score THEN 1
+                WHEN home_score < away_score THEN 0
+            END AS points_earned
+    FROM matches
+    UNION ALL
+    SELECT match_date, away_team_id AS team_id,
+            CASE 
+                WHEN away_score > home_score THEN 3
+                WHEN away_score = home_score THEN 1
+                WHEN away_score < home_score THEN 0 
+            END AS points_earned
+    FROM matches
+)
+SELECT tm.match_date, tm.team_id, t.team_name,
+        SUM(points_earned) OVER(
+            PARTITION BY tm.team_id
+            ORDER BY tm.match_date
+        ) AS points_accumulated
+FROM team_matches tm
+INNER JOIN teams t ON t.team_id = tm.team_id;
