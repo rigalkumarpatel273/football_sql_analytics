@@ -74,3 +74,37 @@ SELECT tm.match_date, tm.team_id, t.team_name,
         ) AS points_accumulated
 FROM team_matches tm
 INNER JOIN teams t ON t.team_id = tm.team_id;
+
+-- Challenge 6: The Live League Table Generator
+-- Objective: The business stakeholders want a master query that dynamically generates a classic, 
+-- live league table. It needs to look exactly like what you’d see on ESPN or BBC Sport.
+WITH team_matches AS(
+    SELECT home_score AS goals_scored, home_team_id AS team_id, away_score AS goals_conceded,
+        CASE 
+            WHEN home_score > away_score THEN 3
+            WHEN home_score = away_score THEN 1
+            ELSE 0
+        END AS result,
+        CASE WHEN home_score > away_score THEN 1 ELSE 0 END AS is_win,
+        CASE WHEN home_score = away_score THEN 1 ELSE 0 END AS is_draw,
+        CASE WHEN home_score < away_score THEN 1 ELSE 0 END AS is_loss
+    FROM matches
+    UNION ALL
+    SELECT away_score AS goals_scored, away_team_id AS team_id, home_score AS goals_conceded,
+        CASE
+            WHEN away_score > home_score THEN 3
+            WHEN away_score = home_score THEN 1
+            ELSE 0
+        END AS result,
+        CASE WHEN away_score > home_score THEN 1 ELSE 0 END AS is_win,
+        CASE WHEN away_score = home_score THEN 1 ELSE 0 END AS is_draw,
+        CASE WHEN away_score < home_score THEN 1 ELSE 0 END AS is_loss
+    FROM matches
+)
+SELECT t.team_name, COUNT(tm.team_id) AS matches_played, SUM(tm.goals_scored) AS goals_scored, 
+        SUM(tm.goals_conceded) AS goals_conceded, (SUM(tm.goals_scored) - SUM(tm.goals_conceded)) AS goals_difference,
+        SUM(tm.result) AS total_points, SUM(tm.is_win) AS Wins, SUM(tm.is_draw) AS Draws, SUM(tm.is_loss) AS Loss
+FROM team_matches tm
+INNER JOIN teams t ON t.team_id = tm.team_id
+GROUP BY t.team_name
+ORDER BY total_points DESC, goals_difference DESC, goals_scored DESC;
