@@ -108,3 +108,38 @@ FROM team_matches tm
 INNER JOIN teams t ON t.team_id = tm.team_id
 GROUP BY t.team_name
 ORDER BY total_points DESC, goals_difference DESC, goals_scored DESC;
+
+-- Challenge 7: The Unbroken Streak Tracker
+-- Objective: The analytics team needs to identify top-performing clubs riding active momentum. Your task is to calculate each team's 
+-- longest winning streak across the season.
+WITH team_matches AS (
+    SELECT home_team_id AS team_id, match_date,
+           CASE WHEN home_score > away_score THEN 1 ELSE 0 END AS is_win
+    FROM matches
+    UNION ALL
+    SELECT away_team_id AS team_id, match_date,
+           CASE WHEN away_score > home_score THEN 1 ELSE 0 END AS is_win
+    FROM matches
+),
+streak_groups AS (
+    SELECT team_id, is_win,
+           -- Running total of non-wins (is_win = 0) creates a unique ID for each winning run!
+           SUM(CASE WHEN is_win = 0 THEN 1 ELSE 0 END) OVER (
+               PARTITION BY team_id 
+               ORDER BY match_date
+           ) AS streak_group
+    FROM team_matches
+),
+streak_counts AS (
+    SELECT team_id, 
+           COUNT(*) AS streak_length
+    FROM streak_groups
+    WHERE is_win = 1 -- We only count the winning matches in each group
+    GROUP BY team_id, streak_group
+)
+SELECT t.team_name, 
+       MAX(sc.streak_length) AS longest_winning_streak
+FROM streak_counts sc
+INNER JOIN teams t ON t.team_id = sc.team_id
+GROUP BY t.team_id, t.team_name
+ORDER BY longest_winning_streak DESC;
