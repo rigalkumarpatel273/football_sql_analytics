@@ -143,3 +143,39 @@ FROM streak_counts sc
 INNER JOIN teams t ON t.team_id = sc.team_id
 GROUP BY t.team_id, t.team_name
 ORDER BY longest_winning_streak DESC;
+
+-- Challenge 8: The Clutch Performer Index
+-- Objective: The coaching staff wants to identify players who produce high-impact results with efficiency. Your task is to calculate player-level performance metrics, 
+-- focusing on goal scoring efficiency per minute played and discipline impact.
+WITH team_matches AS (
+    SELECT home_team_id AS team_id FROM matches
+    UNION ALL
+    SELECT away_team_id AS team_id FROM matches
+),
+team_match_counts AS (
+    SELECT team_id, COUNT(*) AS total_matches
+    FROM team_matches
+    GROUP BY team_id
+),
+player_goals AS (
+    SELECT player_id, COUNT(*) AS goals
+    FROM match_events
+    WHERE event_type = 'Goal'
+    GROUP BY player_id
+    HAVING COUNT(*) >= 3
+)
+SELECT 
+    p.player_name,
+    t.team_name,
+    pg.goals,
+    (tmc.total_matches * 90) AS total_minutes_played,
+    ROUND((tmc.total_matches * 90.0) / pg.goals, 2) AS minutes_per_goal
+FROM player_goals pg
+INNER JOIN players p ON p.player_id = pg.player_id
+INNER JOIN teams t ON t.team_id = p.team_id
+INNER JOIN team_match_counts tmc ON tmc.team_id = p.team_id
+ORDER BY minutes_per_goal ASC;
+
+-- Challenge #9: The Value-For-Money Matrix
+-- Objective: The sporting director wants to evaluate transfer market efficiency. Calculate each player's cost efficiency based on their
+-- goal contribution.
