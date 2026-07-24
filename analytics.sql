@@ -179,3 +179,37 @@ ORDER BY minutes_per_goal ASC;
 -- Challenge #9: The Value-For-Money Matrix
 -- Objective: The sporting director wants to evaluate transfer market efficiency. Calculate each player's cost efficiency based on their
 -- goal contribution.
+WITH player_buying_goals AS (
+    SELECT 
+        me.player_id, 
+        t.to_team_id AS team_id, 
+        COUNT(*) AS total_goals
+    FROM match_events me
+    INNER JOIN matches m ON m.match_id = me.match_id
+    INNER JOIN transfers t ON t.player_id = me.player_id
+    WHERE me.event_type = 'Goal'
+      -- Ensure the match was played by the buying team
+      AND (m.home_team_id = t.to_team_id OR m.away_team_id = t.to_team_id)
+    GROUP BY me.player_id, t.to_team_id
+)
+SELECT 
+    p.player_name, 
+    st.team_name AS selling_team, 
+    bt.team_name AS buying_team, 
+    t.transfer_fee_euros,
+    pbg.total_goals,
+    ROUND(t.transfer_fee_euros / pbg.total_goals, 2) AS cost_per_goal 
+FROM transfers t
+INNER JOIN player_buying_goals pbg ON t.player_id = pbg.player_id AND t.to_team_id = pbg.team_id
+INNER JOIN players p ON p.player_id = t.player_id
+INNER JOIN teams st ON st.team_id = t.from_team_id
+INNER JOIN teams bt ON bt.team_id = t.to_team_id
+WHERE t.transfer_fee_euros > 0
+ORDER BY cost_per_goal ASC;
+
+
+
+
+SELECT p.player_name, t.from_team_id, t.to_team_id, t.transfer_fee_euros
+FROM players p
+INNER JOIN transfers t ON p.player_id = t.player_id;
