@@ -207,9 +207,20 @@ INNER JOIN teams bt ON bt.team_id = t.to_team_id
 WHERE t.transfer_fee_euros > 0
 ORDER BY cost_per_goal ASC;
 
-
-
-
-SELECT p.player_name, t.from_team_id, t.to_team_id, t.transfer_fee_euros
-FROM players p
-INNER JOIN transfers t ON p.player_id = t.player_id;
+-- Challenge #10: Player Discipline & Fair Play Matrix
+-- Business Context: The sporting director wants to evaluate squad discipline across teams. Yellow cards and red cards cost teams crucial points and lead to suspensions.
+-- We need to calculate a Discipline Score for each player and identify the teams with the highest disciplinary risks.
+WITH cards_calculated AS(
+    SELECT player_id,
+        COUNT(CASE WHEN event_type = 'Yellow Card' THEN 1 END) AS yellow_cards,
+        COUNT(CASE WHEN event_type = 'Red Card' THEN 1 END) AS red_cards
+    FROM match_events
+    GROUP BY player_id
+)
+SELECT p.player_name, t.team_name, cc.red_cards, cc.yellow_cards,
+        (cc.red_cards*3)+cc.yellow_cards AS discipline_score
+FROM players p 
+INNER JOIN teams t ON p.team_id = t.team_id
+INNER JOIN cards_calculated cc ON p.player_id = cc.player_id
+WHERE cc.yellow_cards > 0 OR cc.red_cards > 0
+ORDER BY discipline_score DESC;
