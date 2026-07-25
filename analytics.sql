@@ -145,7 +145,8 @@ GROUP BY t.team_id, t.team_name
 ORDER BY longest_winning_streak DESC;
 
 -- Challenge 8: The Clutch Performer Index
--- Objective: The coaching staff wants to identify players who produce high-impact results with efficiency. Your task is to calculate player-level performance metrics, 
+-- Objective: The coaching staff wants to identify players who produce high-impact results with efficiency. Your task is to calculate
+-- player-level performance metrics, 
 -- focusing on goal scoring efficiency per minute played and discipline impact.
 WITH team_matches AS (
     SELECT home_team_id AS team_id FROM matches
@@ -208,7 +209,8 @@ WHERE t.transfer_fee_euros > 0
 ORDER BY cost_per_goal ASC;
 
 -- Challenge #10: Player Discipline & Fair Play Matrix
--- Business Context: The sporting director wants to evaluate squad discipline across teams. Yellow cards and red cards cost teams crucial points and lead to suspensions.
+-- Business Context: The sporting director wants to evaluate squad discipline across teams. Yellow cards and red cards cost teams crucial
+-- points and lead to suspensions.
 -- We need to calculate a Discipline Score for each player and identify the teams with the highest disciplinary risks.
 WITH cards_calculated AS(
     SELECT player_id,
@@ -224,3 +226,28 @@ INNER JOIN teams t ON p.team_id = t.team_id
 INNER JOIN cards_calculated cc ON p.player_id = cc.player_id
 WHERE cc.yellow_cards > 0 OR cc.red_cards > 0
 ORDER BY discipline_score DESC;
+
+-- Challenge #11: Home Advantage & Goal Margin Matrix
+-- Business Context: The performance analytics team wants to measure "Home Field Advantage." They need a breakdown of each team's home
+-- performance, including total home matches played, home goals scored, home goals conceded, and average goal margin at their home stadium.
+WITH home_performance AS (
+    SELECT 
+        home_team_id, 
+        COUNT(*) AS total_home_games, 
+        SUM(home_score) AS goals_scored, 
+        SUM(away_score) AS goals_conceded,
+        SUM(home_score) - SUM(away_score) AS total_margin
+    FROM matches
+    GROUP BY home_team_id
+)
+SELECT 
+    t.team_name, 
+    t.stadium,
+    hp.total_home_games, 
+    hp.goals_scored, 
+    hp.goals_conceded,
+    ROUND(hp.total_margin::numeric / hp.total_home_games, 2) AS avg_home_margin
+FROM home_performance hp
+INNER JOIN teams t ON hp.home_team_id = t.team_id
+WHERE hp.total_home_games >= 1
+ORDER BY avg_home_margin DESC;
