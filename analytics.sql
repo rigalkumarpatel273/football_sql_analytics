@@ -251,3 +251,22 @@ FROM home_performance hp
 INNER JOIN teams t ON hp.home_team_id = t.team_id
 WHERE hp.total_home_games >= 1
 ORDER BY avg_home_margin DESC;
+
+-- Challenge #12: The Clutch Performers (Late-Game Impact)
+-- Business Context: The coaching staff wants to identify "clutch" players who impact games when the pressure is highest. They need a list
+-- of players who scored goals in the 80th minute or later across all matches, along with their total late-game goal count and their 
+-- percentage of total goals scored late in matches.
+WITH goals_count AS(
+    SELECT player_id, COUNT(event_type) AS total_goals,
+        COUNT(CASE WHEN minute >= 80 THEN 1 END) AS late_impact_goals
+    FROM match_events
+    WHERE event_type = 'Goal'
+    GROUP BY player_id
+)
+SELECT p.player_name, t.team_name, gc.total_goals, gc.late_impact_goals, 
+        ROUND((gc.late_impact_goals::NUMERIC/gc.total_goals::NUMERIC) * 100,2) AS late_goal_cent
+FROM goals_count gc
+INNER JOIN players p ON p.player_id = gc.player_id
+INNER JOIN teams t ON p.team_id = t.team_id
+WHERE gc.late_impact_goals > 0
+ORDER BY gc.late_impact_goals DESC,late_goal_cent DESC;
