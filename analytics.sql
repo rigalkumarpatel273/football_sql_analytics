@@ -177,7 +177,7 @@ INNER JOIN teams t ON t.team_id = p.team_id
 INNER JOIN team_match_counts tmc ON tmc.team_id = p.team_id
 ORDER BY minutes_per_goal ASC;
 
--- Challenge #9: The Value-For-Money Matrix
+-- Challenge 9: The Value-For-Money Matrix
 -- Objective: The sporting director wants to evaluate transfer market efficiency. Calculate each player's cost efficiency based on their
 -- goal contribution.
 WITH player_buying_goals AS (
@@ -208,7 +208,7 @@ INNER JOIN teams bt ON bt.team_id = t.to_team_id
 WHERE t.transfer_fee_euros > 0
 ORDER BY cost_per_goal ASC;
 
--- Challenge #10: Player Discipline & Fair Play Matrix
+-- Challenge 10: Player Discipline & Fair Play Matrix
 -- Business Context: The sporting director wants to evaluate squad discipline across teams. Yellow cards and red cards cost teams crucial
 -- points and lead to suspensions.
 -- We need to calculate a Discipline Score for each player and identify the teams with the highest disciplinary risks.
@@ -227,7 +227,7 @@ INNER JOIN cards_calculated cc ON p.player_id = cc.player_id
 WHERE cc.yellow_cards > 0 OR cc.red_cards > 0
 ORDER BY discipline_score DESC;
 
--- Challenge #11: Home Advantage & Goal Margin Matrix
+-- Challenge 11: Home Advantage & Goal Margin Matrix
 -- Business Context: The performance analytics team wants to measure "Home Field Advantage." They need a breakdown of each team's home
 -- performance, including total home matches played, home goals scored, home goals conceded, and average goal margin at their home stadium.
 WITH home_performance AS (
@@ -252,7 +252,7 @@ INNER JOIN teams t ON hp.home_team_id = t.team_id
 WHERE hp.total_home_games >= 1
 ORDER BY avg_home_margin DESC;
 
--- Challenge #12: The Clutch Performers (Late-Game Impact)
+-- Challenge 12: The Clutch Performers (Late-Game Impact)
 -- Business Context: The coaching staff wants to identify "clutch" players who impact games when the pressure is highest. They need a list
 -- of players who scored goals in the 80th minute or later across all matches, along with their total late-game goal count and their 
 -- percentage of total goals scored late in matches.
@@ -270,3 +270,29 @@ INNER JOIN players p ON p.player_id = gc.player_id
 INNER JOIN teams t ON p.team_id = t.team_id
 WHERE gc.late_impact_goals > 0
 ORDER BY gc.late_impact_goals DESC,late_goal_cent DESC;
+
+-- Challenge 13: Player Transfer Value ROI (Goals per €1M Spent)
+-- Business Context: The finance committee wants a clear return-on-investment (ROI) metric for transfer spend. Instead of looking at cost
+-- per goal, they want to evaluate Goals Scored per €1 Million Spent on players bought by each team.
+WITH player_buying_goals AS (
+    SELECT 
+        me.player_id, 
+        t.to_team_id AS team_id, 
+        COUNT(*) AS total_goals
+    FROM match_events me
+    INNER JOIN matches m ON m.match_id = me.match_id
+    INNER JOIN transfers t ON t.player_id = me.player_id
+    WHERE me.event_type = 'Goal'
+      -- Ensure the match was played by the buying team
+      AND (m.home_team_id = t.to_team_id OR m.away_team_id = t.to_team_id)
+    GROUP BY me.player_id, t.to_team_id
+)
+SELECT p.player_name, bt.team_name, st.team_name, t.transfer_fee_euros, pbg.total_goals,
+        ROUND((pbg.total_goals::NUMERIC*1000000)/t.transfer_fee_euros, 2) AS goals_per_million
+FROM transfers t
+INNER JOIN player_buying_goals pbg ON t.player_id = pbg.player_id AND t.to_team_id = pbg.team_id
+INNER JOIN players p ON p.player_id = t.player_id
+INNER JOIN teams st ON st.team_id = t.from_team_id
+INNER JOIN teams bt ON bt.team_id = t.to_team_id
+WHERE t.transfer_fee_euros >= 1000000 AND pbg.total_goals > 0
+ORDER BY goals_per_million DESC;
