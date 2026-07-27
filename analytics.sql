@@ -296,3 +296,36 @@ INNER JOIN teams st ON st.team_id = t.from_team_id
 INNER JOIN teams bt ON bt.team_id = t.to_team_id
 WHERE t.transfer_fee_euros >= 1000000 AND pbg.total_goals > 0
 ORDER BY goals_per_million DESC;
+
+-- Challenge #14: Head-to-Head Team Matrix & Goal Margins
+-- Business Context: The rivalry analytics team wants to evaluate team performance against specific rivals. They need a head-to-head match
+-- summary showing total matches played, home wins, away wins, draws, and net goal margins between pairs of teams.
+WITH team_performance AS(
+    SELECT home_team_id, away_team_id, COUNT(*) AS total_matches,
+        COUNT(CASE WHEN home_score > away_score THEN 1 END) AS home_wins,
+        COUNT(CASE WHEN away_score > home_score THEN 1 END) AS away_wins,
+        COUNT(CASE WHEN home_score = away_score THEN 1 END) AS draws,
+        SUM(home_score) - SUM(away_score) AS net_goal_margin
+    FROM matches
+    GROUP BY home_team_id, away_team_id
+)
+SELECT ht.team_name, atm.team_name, tp.total_matches, tp.home_wins, tp.away_wins, tp.draws,
+        tp.net_goal_margin
+FROM team_performance tp
+INNER JOIN teams ht ON ht.team_id = tp.home_team_id
+INNER JOIN teams atm ON atm.team_id = tp.away_team_id
+WHERE tp.total_matches >= 2
+ORDER BY tp.total_matches DESC, tp.home_wins DESC;
+
+-- Challenge #15: Rolling 3-Match Goal Scoring Trend
+-- Business Context: The performance team wants to track momentum and scoring consistency for teams throughout the season. They need to 
+-- see each team's home goals match-by-match, alongside a rolling 3-match average of home goals scored.
+SELECT t.team_name, m.match_id, m.home_score,
+        ROUND(AVG(home_score) OVER(
+            PARTITION BY m.home_team_id
+            ORDER BY m.match_id
+            ROWS BETWEEN 2 PRECEDING AND CURRENT ROW
+        ),2) AS rolling_score
+FROM matches m
+INNER JOIN teams t ON t.team_id = m.home_team_id
+ORDER BY t.team_name, m.match_id;
