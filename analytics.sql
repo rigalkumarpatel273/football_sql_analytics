@@ -329,3 +329,36 @@ SELECT t.team_name, m.match_id, m.home_score,
 FROM matches m
 INNER JOIN teams t ON t.team_id = m.home_team_id
 ORDER BY t.team_name, m.match_id;
+
+-- Challenge 16: Squad Goal Contribution Variance
+-- Business Context: The technical director wants to assess team dependency on key goalscorers. They need to identify teams where
+-- goalscoring is heavily reliant on 1–2 star players versus teams that distribute goals evenly across the squad.
+WITH team_goals AS(
+    SELECT home_team_id AS team_id, SUM(home_score) AS goals
+    FROM matches
+    GROUP BY home_team_id
+    UNION ALL
+    SELECT away_team_id AS team_id, SUM(away_score) AS goals
+    FROM matches
+    GROUP BY away_team_id
+),
+individual_performance AS(
+    SELECT player_id, COUNT(*) AS individual_goals
+    FROM match_events
+    WHERE event_type = 'Goal'
+    GROUP BY player_id
+),
+players_count AS(
+    SELECT p.team_id, COUNT(ip.player_id) AS total_players, ROUND(AVG(ip.individual_goals),2) AS avg_players_goals, 
+            ROUND(STDDEV(ip.individual_goals),2) AS goals_std_dev
+    FROM individual_performance ip
+    INNER JOIN players p ON p.player_id = ip.player_id
+    GROUP BY p.team_id
+    HAVING COUNT(ip.player_id) >= 2
+)
+SELECT t.team_name,pc.total_players, SUM(tg.goals) AS team_total_goals, pc.avg_players_goals, pc.goals_std_dev
+FROM team_goals tg
+INNER JOIN teams t ON tg.team_id = t.team_id
+INNER JOIN players_count pc ON pc.team_id = tg.team_id
+GROUP BY t.team_name,pc.avg_players_goals, pc.goals_std_dev, pc.total_players
+ORDER BY pc.goals_std_dev DESC;
