@@ -362,3 +362,22 @@ INNER JOIN teams t ON tg.team_id = t.team_id
 INNER JOIN players_count pc ON pc.team_id = tg.team_id
 GROUP BY t.team_name,pc.avg_players_goals, pc.goals_std_dev, pc.total_players
 ORDER BY pc.goals_std_dev DESC;
+
+-- Challenge #17: Discipline Hotspots & Fair Play Index
+-- Business Context: The league's discipline committee wants to evaluate team conduct and referee risk. They need a Weighted Card Penalty
+-- Index for each team to identify squad frustration, dirty play, or tactical foul reliance across all matches.
+WITH cards_totaled AS(
+    SELECT t.team_name,
+            COUNT(CASE WHEN event_type = 'Yellow Card' THEN 1 END) AS yellow_cards,
+            COUNT(CASE WHEN event_type = 'Red Card' THEN 1 END) AS red_cards,
+            COUNT(*) AS total_cards
+    from match_events me 
+    INNER JOIN players p ON p.player_id = me.player_id
+    INNER JOIN teams t ON t.team_id = p.team_id
+    WHERE event_type IN ('Yellow Card', 'Red Card')
+    GROUP BY t.team_name
+)
+SELECT *, (ct.yellow_cards + (ct.red_cards * 3)) AS penalty_score
+FROM cards_totaled ct
+WHERE ct.red_cards > 0
+ORDER BY penalty_score DESC;
