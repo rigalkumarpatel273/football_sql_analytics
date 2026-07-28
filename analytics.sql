@@ -381,3 +381,31 @@ SELECT *, (ct.yellow_cards + (ct.red_cards * 3)) AS penalty_score
 FROM cards_totaled ct
 WHERE ct.red_cards > 0
 ORDER BY penalty_score DESC;
+
+-- Challenge 18: Unbroken Scoring Streaks (Consecutive Match Performance)
+-- Business Context: The media and broadcasting team wants to highlight team consistency for an upcoming matchday segment. They need to
+-- analyze each team's home performance to identify all instances where a team scored 2 or more goals in consecutive home matches.
+WITH curr_pre_score AS (
+    SELECT 
+        m.match_id,
+        m.home_team_id, 
+        m.match_date, 
+        m.home_score,
+        LAG(m.home_score, 1) OVER (
+            PARTITION BY m.home_team_id
+            ORDER BY m.match_date, m.match_id
+        ) AS pre_score
+    FROM matches m
+)
+SELECT 
+    t.team_name, 
+    cps.match_id,
+    cps.match_date, 
+    cps.home_score AS curr_score, 
+    cps.pre_score,
+    'Unbroken Streak' AS streak_indicator
+FROM curr_pre_score cps
+INNER JOIN teams t ON t.team_id = cps.home_team_id
+WHERE cps.home_score >= 2 
+  AND cps.pre_score >= 2
+ORDER BY t.team_name ASC, cps.match_id ASC;
