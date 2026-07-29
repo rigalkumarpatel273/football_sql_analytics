@@ -442,3 +442,83 @@ FROM slump_matches sm
 INNER JOIN teams t ON t.team_id = sm.team_id
 WHERE sm.total_team_slumps >= 1  -- Keeps every team with at least 1 slump event!
 ORDER BY t.team_name ASC, sm.match_id ASC;
+
+-- Challenge #20: The Executive Performance & ROI Master Matrix
+-- Business Context: The Board of Directors needs a unified executive summary table evaluating every team’s overall performance across the
+-- season. They want a single query output that combines league standing points, goal productivity, discipline risk, squad goal dispersion,
+-- and transfer market ROI.
+-- Challenge 20: The Executive Performance & ROI Master Matrix
+WITH team_match_stats AS (
+    SELECT home_team_id AS team_id, 
+           COUNT(*) AS matches_played, 
+           SUM(home_score) AS goals_scored, 
+           SUM(away_score) AS goals_conceded,
+           SUM(CASE WHEN home_score > away_score THEN 3 WHEN home_score = away_score THEN 1 ELSE 0 END) AS points
+    FROM matches
+    GROUP BY home_team_id
+    UNION ALL
+    SELECT away_team_id AS team_id, 
+           COUNT(*) AS matches_played, 
+           SUM(away_score) AS goals_scored, 
+           SUM(home_score) AS goals_conceded,
+           SUM(CASE WHEN away_score > home_score THEN 3 WHEN away_score = home_score THEN 1 ELSE 0 END) AS points
+    FROM matches
+    GROUP BY away_team_id
+),
+team_matches_aggregated AS (
+    SELECT 
+        team_id,
+        SUM(matches_played) AS matches_played,
+        SUM(goals_scored) AS total_goals_scored,
+        SUM(goals_conceded) AS total_goals_conceded,
+        SUM(points) AS total_points,
+        SUM(goals_scored) - SUM(goals_conceded) AS goal_difference
+    FROM team_match_stats
+    GROUP BY team_id
+),
+team_discipline AS (
+    SELECT 
+        p.team_id,
+        COUNT(CASE WHEN me.event_type = 'Yellow Card' THEN 1 END) AS yellow_cards,
+        COUNT(CASE WHEN me.event_type = 'Red Card' THEN 1 END) AS red_cards,
+        (COUNT(CASE WHEN me.event_type = 'Yellow Card' THEN 1 END) * 1) + 
+        (COUNT(CASE WHEN me.event_type = 'Red Card' THEN 1 END) * 3) AS discipline_penalty_score
+    FROM match_events me
+    INNER JOIN players p ON p.player_id = me.player_id
+    WHERE me.event_type IN ('Yellow Card', 'Red Card')
+    GROUP BY p.team_id
+),
+team_transfers AS (
+    SELECT 
+        t.team_id,
+        COALESCE(spent.total_spent, 0) AS total_spent,
+        COALESCE(earned.total_earned, 0) AS total_earned,
+        COALESCE(spent.total_spent, 0) - COALESCE(earned.total_earned, 0) AS net_spend_euros
+    FROM teams t
+    LEFT JOIN (
+        SELECT to_team_id AS team_id, SUM(transfer_fee_euros) AS total_spent 
+        FROM transfers GROUP BY to_team_id
+    ) spent ON t.team_id = spent.team_id
+    LEFT JOIN (
+        SELECT from_team_id AS team_id, SUM(transfer_fee_euros) AS total_earned 
+        FROM transfers GROUP BY from_team_id
+    ) earned ON t.team_id = earned.team_id
+)
+SELECT 
+    t.team_name,
+    COALESCE(tma.matches_played, 0) AS matches_played,
+    COALESCE(tma.total_points, 0) AS total_points,
+    COALESCE(tma.total_goals_scored, 0) AS total_goals_scored,
+    COALESCE(tma.total_goals_conceded, 0) AS total_goals_conceded,
+    COALESCE(tma.goal_difference, 0) AS goal_difference,
+    COALESCE(td.discipline_penalty_score, 0) AS discipline_penalty_score,
+    ROUND(tt.net_spend_euros / 1000000.0, 2) AS net_transfer_spend_millions,
+    CASE 
+        WHEN tt.net_spend_euros > 0 THEN ROUND(tma.total_goals_scored / (tt.net_spend_euros / 1000000.0), 2)
+        ELSE 0.00
+    END AS goals_per_million_spent
+FROM teams t
+LEFT JOIN team_matches_aggregated tma ON t.team_id = tma.team_id
+LEFT JOIN team_discipline td ON t.team_id = td.team_id
+LEFT JOIN team_transfers tt ON t.team_id = tt.team_id
+ORDER BY total_points DESC, goal_difference DESC, total_goals_scored DESC;
