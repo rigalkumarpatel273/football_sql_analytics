@@ -409,3 +409,36 @@ INNER JOIN teams t ON t.team_id = cps.home_team_id
 WHERE cps.home_score >= 2 
   AND cps.pre_score >= 2
 ORDER BY t.team_name ASC, cps.match_id ASC;
+
+-- Challenge 19: Multi-Condition Inactivity & Performance Slump Analysis
+-- Business Context: The technical director wants to identify teams experiencing offensive slumps at home. They need a list of teams that
+-- have gone at least 2 consecutive home matches without scoring more than 1 goal (i.e., scored 0 or 1 goal in both the current match and
+-- the immediately preceding home match).
+WITH curr_pre_score AS (
+    SELECT 
+        m.match_id,
+        m.home_team_id AS team_id, 
+        m.match_date, 
+        m.home_score AS curr_score, 
+        LAG(m.home_score, 1) OVER (
+            PARTITION BY m.home_team_id
+            ORDER BY m.match_date, m.match_id
+        ) AS pre_score
+    FROM matches m
+),
+slump_matches AS (
+    SELECT *,
+           COUNT(*) OVER(PARTITION BY team_id) AS total_team_slumps
+    FROM curr_pre_score
+    WHERE curr_score <= 1 AND pre_score <= 1
+)
+SELECT 
+    t.team_name, 
+    sm.match_id, 
+    sm.match_date, 
+    sm.curr_score, 
+    sm.pre_score
+FROM slump_matches sm
+INNER JOIN teams t ON t.team_id = sm.team_id
+WHERE sm.total_team_slumps >= 1  -- Keeps every team with at least 1 slump event!
+ORDER BY t.team_name ASC, sm.match_id ASC;
